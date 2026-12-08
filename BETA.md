@@ -20,7 +20,8 @@ Press **F1** inside the app to open *Read This Fucking Manual*. It's short and f
 2. Write a scene. Tab and Enter move between elements, and Help → Keyboard Flow has the map.
 3. Tag some effects in the Breakdown panel, then look at **Reports → SFX Makeup Continuity** and **Gag Sheet**.
 4. **Export PDF** and check it looks like a script.
-5. **New in 0.3.0:** **File → Import Manuscript** with a novel or novella from Word, LibreOffice or RTF. Check that the chapters and title page came through, set **Novel → Book Format**, then **File → Export EPUB** and open it in your e-reader app. Tell us about any book whose chapters it misses.
+5. **New in 0.4.0: Book Mode.** Open or import a novel. Format it with the ribbon (styles, bold, italic, small caps, chapters, scene breaks), flip between Page and Draft view, set the trim and chapter style in **Book Setup**, fill in **Novel → Front & Back Matter**, then hit **PUBLISH** and check the KDP PDF, the IngramSpark PDF, the EPUB and the cover template. Tell us about any page that looks wrong in print.
+6. **From 0.3.0:** **File → Import Manuscript** with a novel or novella from Word, LibreOffice or RTF. Tell us about any book whose chapters it misses.
 
 ## When something breaks
 

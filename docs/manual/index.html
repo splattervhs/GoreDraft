@@ -158,7 +158,7 @@
 <section class="cover">
   <div class="art"></div>
   <div class="title">
-    <div class="rtfm"><b>RTFM</b><span>BETA 0.3.0</span></div>
+    <div class="rtfm"><b>RTFM</b><span>BETA 0.4.0</span></div>
     <div class="kicker">GORE DRAFT · THE OFFICIAL MANUAL</div>
     <h1>Read This<br><em>Fucking</em><br>Manual</h1>
     <p class="sub">Everything you need to write a horror script, break down every gag, and get it to set. Short chapters, lots of pictures, no padding.</p>
@@ -178,7 +178,7 @@
     <li><b>06</b><span>Break down the gore<small>Tagging every effect</small></span></li>
     <li><b>07</b><span>Reports<small>Continuity, gag sheets, runtime</small></span></li>
     <li><b>08</b><span>Cards &amp; reshuffling<small>Drag scenes around</small></span></li>
-    <li><b>09</b><span>Novels<small>Word in, e-book out</small></span></li>
+    <li><b>09</b><span>Book Mode<small>Write, set and publish your novel</small></span></li>
     <li><b>10</b><span>Getting it out<small>PDF, Final Draft, Fountain</small></span></li>
     <li><b>11</b><span>Your files<small>Where everything lives</small></span></li>
     <li><b>12</b><span>Zen mode<small>Focus timer for wandering brains</small></span></li>
@@ -392,51 +392,85 @@
 
 <!-- ================================================================ 09 NOVELS -->
 <section class="chapter">
-  <div class="chap-head"><div class="num">09</div><div><h2>Novels</h2><p>The book of the film (or the other way round)</p></div></div>
-  <figure><img src="img/novel.jpg" alt="Novel editor"><figcaption>Script and novelisation in one project, side by side in the library.</figcaption></figure>
+  <div class="chap-head"><div class="num">09</div><div><h2>Book Mode</h2><p>Write it, set it, publish it</p></div></div>
+  <figure><img src="img/bookmode.jpg" alt="Book Mode"><figcaption>Book Mode: the formatting ribbon on top, chapters on the left, the printed page in the middle, Book Setup on the right.</figcaption></figure>
   <div class="row">
     <div>
-      <p><b>+ Add → Novel / prose.</b> It's a clean page with no screenplay rules.</p>
+      <p><b>+ Add → Novel / prose</b>, or import one (below). Novels open in Book Mode: a proper word processor that shows your book the way it will print.</p>
       <ul>
-        <li>Start a line with <code># </code> to make a <b>chapter</b>. Chapters appear in the sidebar, and you click one to jump to it.</li>
-        <li>A <code>## </code> line straight after a chapter is its <b>subtitle</b> (<i>Chapter One · The Wobbly Table</i>).</li>
-        <li>A line of <code>* * *</code> is a <b>scene break</b>.</li>
-        <li>Wrap words in <code>*stars*</code> for <i>italics</i> and <code>**double stars**</code> for <b>bold</b>.</li>
-        <li>The <b>Novel</b> menu inserts chapters (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) and scene breaks (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>).</li>
+        <li><b>Style</b> sets what the line is: Body, Chapter, Chapter subtitle, Heading, Quote / letter, Centred, Scene break or Page break.</li>
+        <li><b>B</b> <b><i>I</i></b> <b><u>U</u></b> and <b>Sᴄ</b> (small caps) work like Word. <kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>I</kbd> and <kbd>U</kbd> too.</li>
+        <li><b>Centre</b> and <b>Indent</b> are for title cards, signs, letters and notes. <b>Justify</b> sets the whole book.</li>
+        <li><b>+ Chapter</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) numbers itself and puts the cursor on the subtitle. <b>Scene break</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>) and <b>Page break</b> do what they say.</li>
+        <li><b>Page</b> view shows real pages at your trim size, with folios and running heads. <b>Draft</b> view is one long scroll, for when you just want to write.</li>
       </ul>
     </div>
     <div>
-      <p>The status bar shows words, manuscript pages and reading time. The <b>Reports</b> tab shows <b>Manuscript Stats</b>: words per chapter.</p>
+      <p>Enter after a chapter heading goes to the subtitle, and Enter after that goes to body text. Paste from Word or a web page and the junk formatting is stripped, but your italics stay.</p>
+      <p>Chapters show up on the left. Click one to jump to it. The status bar shows words, printed pages and reading time. <b>Reports → Manuscript Stats</b> has words per chapter.</p>
+      <p>Underneath, it's still a plain Markdown file you can open in Notepad (chapter 11).</p>
     </div>
   </div>
 
   <h3>Already wrote it in Word or LibreOffice?</h3>
-  <figure><img src="img/manuscript.jpg" alt="An imported novella"><figcaption>A Word novella after import: 14 chapters with subtitles, and the title page filled in.</figcaption></figure>
+  <p><b>File → Import Manuscript</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) reads <b>.docx</b>, <b>.odt</b>, <b>.rtf</b>, <b>.txt</b> and <b>.md</b>. Old Word <b>.doc</b> files work too if LibreOffice is installed (it's free).</p>
+  <ul>
+    <li>Chapters come from Word's Heading styles, or from lines like <i>CHAPTER ONE</i>, <i>Prologue</i> or a centred <i>7</i>. The line under a chapter heading becomes its subtitle.</li>
+    <li>Bold, italics, underline, small caps, centred lines, indented letters and page breaks come with you. Lines of <code>***</code>, <code>#</code> or Word's horizontal line become scene breaks.</li>
+    <li>The pages before chapter one fill in the <b>Title Page</b> tab: title, subtitle, author, draft, credits.</li>
+    <li>Footnotes, pictures and comments are skipped, and the import message tells you if there were any. Tracked changes come in as if you'd accepted them all. Your original file is never touched.</li>
+  </ul>
+
+  <h3>Book Setup</h3>
   <div class="row">
     <div>
-      <p><b>File → Import Manuscript</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) reads <b>.docx</b>, <b>.odt</b>, <b>.rtf</b>, <b>.txt</b> and <b>.md</b>. Old Word <b>.doc</b> files work too if LibreOffice is installed (it's free). You can also pick the file straight from <b>File → Open</b>.</p>
+      <p>The panel on the right (<b>Book Setup</b> on the ribbon). Everything changes the page in front of you straight away.</p>
       <ul>
-        <li>Chapters are found from Word's Heading styles, or from lines like <i>CHAPTER ONE</i>, <i>Prologue</i> or a centred <i>7</i>. The line under a chapter heading becomes its subtitle.</li>
-        <li>Italics and bold come with you. Lines of <code>***</code>, <code>#</code> or Word's horizontal line become scene breaks.</li>
-        <li>The pages before chapter one fill in the <b>Title Page</b> tab: title, subtitle, author, draft, credits.</li>
-        <li>Footnotes, pictures and comments are skipped. The import message tells you if any were there. Tracked changes come in as if you'd accepted them all.</li>
+        <li><b>Publish to:</b> KDP, IngramSpark, e-book. This sets what the pre-flight checks.</li>
+        <li><b>Trim size:</b> pocket <b>4.25 × 7</b> (the default) and <b>4.37 × 7</b> up top, with 4 × 6, 5 × 8, 5.25 × 8, digest 5.5 × 8.5, trade 6 × 9, A5 and plain manuscript under <b>Other</b>. Under the list it tells you whether that size is standard at KDP and at IngramSpark.</li>
+        <li><b>Paper, font, size, line spacing.</b> A new trim picks a sensible type size for it.</li>
+        <li><b>Margins are worked out for you</b> from your page count, using KDP's gutter rule (0.375" up to 150 pages, then wider as the book gets thicker) and IngramSpark's 0.5" minimum.</li>
+        <li><b>Colour interior</b> is off, because almost every paperback is printed in black ink. Leave it off unless you've paid for colour printing, and the red accents will print black.</li>
       </ul>
-      <p>Your original file is never touched.</p>
     </div>
     <div>
-      <figure><img src="img/bookformat.jpg" alt="Book Format dialog"><figcaption>Novel → Book Format.</figcaption></figure>
+      <p><b>Chapter style:</b></p>
+      <table>
+        <tr><td><b>Classic</b></td><td>Spaced small caps over an italic subtitle. The default.</td></tr>
+        <tr><td><b>Pulp</b></td><td>Big condensed number, paperback-rack energy.</td></tr>
+        <tr><td><b>Splatter</b></td><td>Tilted slab title with a blood spatter. Ours.</td></tr>
+        <tr><td><b>Minimal</b></td><td>Just the number.</td></tr>
+      </table>
+      <p>Add a <b>drop cap</b>, <b>small-caps first words</b>, an ornament, how far down the page the chapter starts (<b>Sink</b>), and whether chapters always start on a right-hand page. The <b>title page</b> can be Classic, Tape label or Slab.</p>
+      <p><b>More…</b> has the rest: indents, the scene-break mark, smart quotes, language and the e-book cover.</p>
     </div>
   </div>
+  <p><b>Pre-flight</b> at the bottom checks the book against what KDP and IngramSpark want: trim, margins for your page count, ISBN, cover, spine text, fonts. Green ticks are fine, an orange <b>!</b> is worth reading, and a red <b>✕</b> will get the book rejected.</p>
 
-  <h3>Make it a book</h3>
-  <p><b>Novel → Book Format</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) sets the trim size (pocket 4.25 × 7, digest, trade, A5, B-format or a plain A4/Letter manuscript), the font, size and line spacing, the indents, justification, the scene-break mark, running heads, a drop cap, and the EPUB cover. It's saved with the novel.</p>
-  <table>
-    <tr><th>You want</th><th>Do this</th></tr>
-    <tr><td>An e-book for Kindle, Kobo, Apple Books, Google Play</td><td><b>File → Export EPUB</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). It has a contents list, a title page, a credits page and your cover. It passes EPUBCheck, the official validator.</td></tr>
-    <tr><td>A print-ready book PDF at your trim size</td><td><b>File → Export PDF</b> with a novel open.</td></tr>
-    <tr><td>Back into Word or LibreOffice for an editor</td><td><b>File → Export Word / LibreOffice (.docx)</b>. Chapters come out as real Heading styles, so it re-imports cleanly.</td></tr>
-  </table>
-  <p><b>Smart typography</b> (in Book Format, on by default) curls the quotes and fixes dashes and ellipses in what you export, and leaves your text alone. <b>Novel → Tidy Typography</b> does the same thing to the text itself, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it.</p>
+  <h3>Front &amp; back matter</h3>
+  <figure><img src="img/matter.jpg" alt="Front and back matter"><figcaption>Novel → Front &amp; Back Matter (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>).</figcaption></figure>
+  <p>Tick the pages you want and fill them in: half-title, title page, <b>copyright</b> (holder, year, imprint, edition, ISBNs, credits, all rights reserved, fiction disclaimer, “Printed in”), dedication, epigraph, contents, content warning, acknowledgements, about the author, also by, and a newsletter page (e-book only). They go in the order publishers use, and the preview shows the page as you type. The contents page gets real page numbers in the PDF and links in the e-book.</p>
+  <p><b>ISBNs:</b> KDP will give you a free one, but it only works on Amazon. If you're going to IngramSpark as well, buy your own. In Australia that's from Thorpe-Bowker.</p>
+
+  <h3>Publish</h3>
+  <div class="row">
+    <div>
+      <figure><img src="img/publish.jpg" alt="Publish dialog"><figcaption>PUBLISH ▸ on the ribbon, or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>.</figcaption></figure>
+    </div>
+    <div>
+      <p>Tick what you want and hit <b>BUILD</b>. Everything lands in one dated folder:</p>
+      <table>
+        <tr><td><code>kdp/</code></td><td>The KDP paperback interior PDF, plus a <b>cover template</b> PNG at the exact full-wrap size, with the spine, bleed, safe areas and barcode box marked. Give it to your cover artist.</td></tr>
+        <tr><td><code>ingram/</code></td><td>The IngramSpark interior PDF, with 0.5" minimum margins. Make the cover with IngramSpark's own template generator: their spine width depends on their paper.</td></tr>
+        <tr><td><code>.epub</code></td><td>The e-book, for Kindle (upload it to KDP), Kobo, Apple Books and Google Play. It passes EPUBCheck.</td></tr>
+        <tr><td><code>.docx</code></td><td>An editor's copy that re-imports cleanly.</td></tr>
+      </table>
+      <p>The cover line shows the spine width and full cover size for your page count and paper.</p>
+    </div>
+  </div>
+  <figure><img src="img/bookpdf.jpg" alt="The KDP PDF"><figcaption>The first pages of the KDP PDF: title, copyright, a Classic chapter opener with drop cap, and a running head.</figcaption></figure>
+  <figure><img src="img/covertemplate.jpg" alt="Cover template"><figcaption>The KDP cover template for a 124-page pocket paperback.</figcaption></figure>
+  <p><b>Fonts are embedded</b> in every PDF. IngramSpark recommends PDF/X-1a, which GORE DRAFT can't write yet. They accept a standard PDF with embedded fonts, but read their warning when you upload.</p>
 </section>
 
 <!-- ================================================================ 10 EXPORT -->
@@ -466,7 +500,7 @@
       <p>When you first <b>Save</b>, GORE DRAFT makes a folder named after your project. Inside, everything is a <b>normal text file</b>.</p>
       <ul>
         <li><b>Scripts</b> are <code>.fountain</code> files, the open screenplay format. They open in Notepad.</li>
-        <li><b>Novels</b> are <code>.md</code> (Markdown) files. Their title page and Book Format settings live in the <code>.goredraft</code> file.</li>
+        <li><b>Novels</b> are <code>.md</code> (Markdown) files. Their title page, Book Setup and front &amp; back matter live in the <code>.goredraft</code> file.</li>
         <li><b>Breakdowns</b> live inside the script as notes like <code>[[BD Blood &amp; Gore: …]]</code>. Other apps ignore them, so nothing breaks.</li>
         <li><b>Backups</b> are written every 3 minutes while you have unsaved changes.</li>
       </ul>
@@ -551,6 +585,7 @@
         <li>No revision colours or locked pages yet.</li>
         <li>Celtx sketches and storyboards aren't imported.</li>
         <li>No Mac version yet.</li>
+        <li>Book PDFs are standard PDFs with embedded fonts, not PDF/X-1a.</li>
       </ul>
       <h3>About AI</h3>
       <p>GORE DRAFT's code was built with Claude, an AI coding assistant. <b>The app itself contains no AI.</b> It never writes, suggests or analyses your work, it never goes online, and your scripts never leave your computer.</p>
@@ -591,7 +626,9 @@
         <tr><th colspan="2">Novels</th></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>New chapter</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd></td><td>Scene break</td></tr>
-        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd></td><td>Book Format</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>U</kbd></td><td>Bold / italic / underline</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td>Front &amp; back matter</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Publish</td></tr>
       </table>
     </div>
     <div>

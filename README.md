@@ -35,7 +35,9 @@ We had dozens of horror screenplays written in the old Celtx desktop app, and we
 - **Save the Cat beat guide.** Pre-filled beats with target pages, and a live "you're running long" warning, with a horror note on every beat.
 - **Classic desktop feel.** Tab and Enter element flow, index cards, scratchpad, title page, reports. **Imports Celtx 2 (`.celtx`), Final Draft (`.fdx`) and Fountain**, so your old scripts come with you.
 - **Novels too.** Keep the script and the novelisation in one project, with chapters, subtitles and scene breaks.
-- **Word in, e-book out.** **Import Manuscript** reads Word (`.docx`, and `.doc` via LibreOffice), LibreOffice (`.odt`), RTF and plain text. It finds the chapters and subtitles, keeps the italics and fills in the title page. **Book Format** sets the trim size (pocket 4.25 × 7, digest, trade, A5…), font, spacing and scene breaks. Then export a validated **EPUB**, a print-ready **book PDF**, or a **Word `.docx`** for your editor.
+- **Book Mode.** A Word-style novel editor with a formatting ribbon (styles, bold, italic, underline, small caps, centred and indented blocks, chapters, scene and page breaks) and a Page view that shows the book at its trim size.
+- **Publish to KDP and IngramSpark.** **Book Setup** has pocket trims (4.25 × 7 by default, 4.37 × 7, 4 × 6) and the standard sizes, each marked KDP or IngramSpark. It works out margins from the page count using KDP's gutter rule. Pick a chapter style (Classic, Pulp, Splatter, Minimal) with drop caps and small-caps openings, and fill in front and back matter (copyright page, ISBNs, dedication, contents, about the author…). **Publish** builds the KDP and IngramSpark interior PDFs with fonts embedded, a validated **EPUB**, a **Word** copy and a KDP cover template with the spine width, and pre-flight checks the lot.
+- **Word in.** **Import Manuscript** reads Word (`.docx`, and `.doc` via LibreOffice), LibreOffice (`.odt`), RTF and plain text. It finds the chapters and subtitles, keeps the formatting and fills in the title page.
 - **Runtime, word count, spellcheck.** It knows Australian spelling and effects vocabulary.
 - **Zen mode + focus timer.** <kbd>F11</kbd> leaves just you and the page, with a pomodoro timer and a count of the words you write this session.
 - **Your work is yours.** Projects are plain Fountain and Markdown files in a folder you choose. No account, no cloud, no subscription. If GORE DRAFT vanished tomorrow, your scripts would still open in Notepad.
@@ -120,7 +122,7 @@ If the repository is private, testers need GitHub accounts and access. If that's
 | **Scratchpad** | Free notes per document, saved alongside it |
 | **Reports** | Runtime, Beat Sheet, SFX Makeup Continuity, Gag Sheet, Scene Breakdown, Elements, Dialogue, Cast. Export as PDF or HTML |
 
-**Novels:** use **Add Document → Novel / prose**. Lines starting with `# ` become chapters in the sidebar. Supports `*italic*`. Export to PDF or Markdown.
+**Novels:** use **Add Document → Novel / prose**, or **Import Manuscript**. Novels open in Book Mode: format with the ribbon, set the book up in **Book Setup**, then **Publish**. They're saved as Markdown (`# ` chapters, `*italic*`), so they still open anywhere.
 
 ### Reordering scenes
 
@@ -224,7 +226,7 @@ Other Fountain apps ignore these notes, so nothing breaks and nothing is lost. B
 - **PDF pagination is close, not Final Draft-exact.** It doesn't yet add (MORE)/(CONT'D) on dialogue split across pages, and a scene heading can end up at the bottom of a page. Fine for drafts. Check before sending to a producer.
 - **Celtx import** reads documents (with their Celtx names and order), scratchpads, and the scene catalog. Sketches, storyboards, calendars and index-card colours have no text, so they are skipped.
 - **No revision colours or scene locking yet.**
-- **The novel editor is deliberately simple:** Markdown text, chapters, and word count.
+- **Book PDFs are standard PDFs** with every font embedded, not PDF/X-1a. KDP takes them as they are. IngramSpark recommends PDF/X-1a but accepts these.
 
 Script font: Courier Prime (SIL Open Font License, see `goredraft/fonts/OFL.txt`). Beat structure follows Blake Snyder's *Save the Cat*; the guide text is original.
 
