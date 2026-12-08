@@ -276,7 +276,7 @@ class BreakdownPanel(QWidget):
 # ===================================================================== TITLE PAGE
 class TitlePageView(QScrollArea):
     changed = Signal()
-    FIELDS = [("title", "Title", False), ("credit", "Credit (e.g. Written by)", False),
+    FIELDS = [("title", "Title", False), ("subtitle", "Subtitle", False), ("credit", "Credit (e.g. Written by)", False),
               ("author", "Author", False), ("source", "Based on", False),
               ("draft", "Draft / date", False), ("copyright", "Copyright", True),
               ("contact", "Contact information", True)]

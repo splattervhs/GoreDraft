@@ -540,7 +540,14 @@ class MarkdownHeadings(QSyntaxHighlighter):
         elif text.startswith("## "):
             f = QTextCharFormat()
             f.setFontWeight(QFont.Bold)
+            f.setFontItalic(True)
             self.setFormat(0, len(text), f)
+        elif re.fullmatch(r"\s*(\*\s*){3,}", text):   # scene break
+            f = QTextCharFormat()
+            f.setForeground(QColor("#b3121a"))
+            f.setFontWeight(QFont.Bold)
+            self.setFormat(0, len(text), f)
+            return
         for m in re.finditer(r"\*([^*]+)\*", text):
             f = QTextCharFormat()
             f.setFontItalic(True)
@@ -565,7 +572,9 @@ class NovelEdit(QPlainTextEdit):
         self.setViewportMargins(48, 48, 48, 48)
         self._hl = MarkdownHeadings(self.document())
         self.spell = self._hl
-        self.setPlaceholderText("# Chapter One\n\nStart writing. Lines beginning with “# ” become chapters.")
+        self.setPlaceholderText("# Chapter One\n\n## A subtitle (optional)\n\nStart writing. Lines beginning with “# ” "
+                                "become chapters. A line of * * * is a scene break.\n\nGot it in Word or LibreOffice already? "
+                                "File → Import Manuscript.")
         self._t = QTimer(self, singleShot=True, interval=500)
         self._t.timeout.connect(self.chaptersUpdated.emit)
         self.document().contentsChanged.connect(self._changed)
@@ -575,11 +584,18 @@ class NovelEdit(QPlainTextEdit):
         self._t.start()
 
     def chapters(self):
+        """[(label, block)]: a '## ' line right after a chapter heading is shown as its subtitle."""
         out = []
         b = self.document().firstBlock()
         while b.isValid():
             if b.text().startswith("# "):
-                out.append((b.text()[2:].strip(), b))
+                label = b.text()[2:].strip()
+                n = b.next()
+                while n.isValid() and not n.text().strip():
+                    n = n.next()
+                if n.isValid() and n.text().startswith("## ") and n.text()[3:].strip():
+                    label += " · " + n.text()[3:].strip()
+                out.append((label.replace("\\", ""), b))
             b = b.next()
         return out
 

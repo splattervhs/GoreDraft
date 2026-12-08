@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog,
                                QStackedWidget, QTabWidget, QToolBar, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import model, reports
+from . import manuscript, model, reports
+from .bookdialog import BookFormatDialog
 from .editor import NovelEdit, ScriptEdit
 from .model import (APP_NAME, APP_VERSION, ELEMENTS, PROJECT_EXT, Doc, Project,
                     ScriptData, beat_sheet_paras)
@@ -206,10 +207,20 @@ class MainWindow(QMainWindow):
         self.a_saveas = A("Save &As…", lambda: self.save(as_=True), "Ctrl+Shift+S")
         self.a_import = A("&Import Fountain / Final Draft…", self.import_script)
         self.a_celtx = A("Import Old &Celtx (.celtx)…", self.import_celtx)
+        self.a_import_ms = A("Import &Manuscript (Word / LibreOffice / RTF)…", lambda: self.import_manuscript(),
+                             "Ctrl+Shift+I", "Bring in a novel or novella from .docx, .doc, .odt, .rtf or .txt")
         self.a_exp_pdf = A("Export &PDF…", self.export_pdf, "Ctrl+P")
         self.a_exp_fountain = A("Export &Fountain…", lambda: self.export_text("fountain"))
         self.a_exp_fdx = A("Export Final &Draft (.fdx)…", lambda: self.export_text("fdx"))
         self.a_exp_md = A("Export &Markdown…", lambda: self.export_text("md"))
+        self.a_exp_epub = A("Export &EPUB (e-book)…", self.export_epub, "Ctrl+Shift+E")
+        self.a_exp_docx = A("Export &Word / LibreOffice (.docx)…", self.export_docx)
+        self.a_book = A("Book &Format…", self.book_format, "Ctrl+Shift+B",
+                        "Trim size, font, spacing, indents, scene breaks, EPUB cover")
+        self.a_tidy = A("Tidy Typography", self.tidy_typography, None,
+                        "Curly quotes, em dashes, ellipses and single spaces, in the text itself")
+        self.a_ins_chapter = A("Insert Chapter Heading", self.insert_chapter, "Ctrl+Shift+Return")
+        self.a_ins_scene = A("Insert Scene Break", self.insert_scene_break, "Ctrl+Shift+8")
         self.a_quit = A("&Quit", self.close, QKeySequence.Quit)
         self.a_add = A("Add Document…", self.add_doc, "Ctrl+Shift+N")
         self.a_beats = A("Insert Save the Cat Beats", self.insert_beats)
@@ -231,8 +242,8 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
         m = mb.addMenu("&File")
         for a in (self.a_new, self.a_open, self.a_save, self.a_saveas, None, self.a_import,
-                  self.a_celtx, None, self.a_exp_pdf, self.a_exp_fountain, self.a_exp_fdx,
-                  self.a_exp_md):
+                  self.a_import_ms, self.a_celtx, None, self.a_exp_pdf, self.a_exp_epub, self.a_exp_docx,
+                  self.a_exp_fountain, self.a_exp_fdx, self.a_exp_md):
             m.addSeparator() if a is None else m.addAction(a)
         ps = m.addMenu("PDF Page Size")
         grp = QActionGroup(self)
@@ -270,6 +281,10 @@ class MainWindow(QMainWindow):
                 s.addSeparator()
                 continue
             s.addAction(a)
+
+        nv = mb.addMenu("&Novel")
+        for a in (self.a_ins_chapter, self.a_ins_scene, None, self.a_book, self.a_tidy):
+            nv.addSeparator() if a is None else nv.addAction(a)
 
         v = mb.addMenu("&View")
         v.addAction(self.left_dock.toggleViewAction())
@@ -392,10 +407,14 @@ class MainWindow(QMainWindow):
             return
         if not path:
             start = self.settings.value("lastdir", str(Path.home()))
-            path, _ = QFileDialog.getOpenFileName(self, "Open GORE DRAFT project", start,
-                                                  f"GORE DRAFT project (*{PROJECT_EXT})")
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Open GORE DRAFT project", start,
+                f"GORE DRAFT project (*{PROJECT_EXT});;" + manuscript.IMPORT_FILTER)
             if not path:
                 return
+        if Path(path).suffix.lower() in manuscript.IMPORT_EXTS:
+            self.import_manuscript(path, asked=True)
+            return
         try:
             p = Project.load(path)
         except Exception as ex:  # noqa: BLE001
@@ -550,7 +569,9 @@ class MainWindow(QMainWindow):
                                     self.a_scene_up, self.a_scene_down,
                                     self.a_exp_fdx, self.a_exp_fountain]:
             a.setEnabled(is_script)
-        self.a_exp_md.setEnabled(not is_script)
+        for a in (self.a_exp_md, self.a_exp_epub, self.a_exp_docx, self.a_book, self.a_tidy,
+                  self.a_ins_chapter, self.a_ins_scene):
+            a.setEnabled(not is_script)
         self.right_dock.setVisible(is_script)
         self.breakdown.set_editor(w if is_script else None)
         if is_script:
@@ -869,8 +890,133 @@ class MainWindow(QMainWindow):
             "Celtx's Sketch, Calendar and Storyboard items have no text, so they're skipped. "
             "Save the project to keep it as plain files.")
 
+    def import_manuscript(self, path=None, asked=False):
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "Import manuscript", self.settings.value("lastdir", ""),
+                                                  manuscript.IMPORT_FILTER)
+            if not path:
+                return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            title, text, rep = manuscript.read_document(path)
+        except manuscript.ImportError_ as ex:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Couldn't import", str(ex))
+            return
+        except Exception as ex:  # noqa: BLE001
+            QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, "Import failed", f"Couldn't read {Path(path).name}.\n\n{ex}")
+            return
+        QApplication.restoreOverrideCursor()
+        name = title.get("title") or Path(path).stem
+        if asked or self._project_is_blank():   # opened via File → Open: it becomes its own project
+            self._clear_editors()
+            self.project = Project(name)
+        d = self.project.add_doc(name, "novel")
+        d.title = title
+        d.text = text
+        self._make_editor(d)
+        self._rebuild_tree(d)
+        self.switch_doc(d)
+        self.mark_dirty()
+        self._update_title()
+        self.settings.setValue("lastdir", str(Path(path).parent))
+        QMessageBox.information(
+            self, "Manuscript imported",
+            f"“{name}”{' by ' + title['author'] if title.get('author') else ''}\n\n{rep.summary()}\n\n"
+            "Check the Title Page tab, then Novel → Book Format to set the trim size and look. "
+            "Save the project to keep it as plain files. Your original file isn't touched.")
+
+    def _novel_ed(self) -> NovelEdit | None:
+        w = self.ed()
+        return w if isinstance(w, NovelEdit) else None
+
+    def book_format(self):
+        if not self.current or self.current.kind != "novel":
+            return
+        dlg = BookFormatDialog(self, manuscript.book_settings(self.current.title))
+        if dlg.exec() == QDialog.Accepted:
+            self.current.title["book"] = dlg.values()
+            self.mark_dirty()
+
+    def tidy_typography(self):
+        w = self._novel_ed()
+        if not w:
+            return
+        new, counts = manuscript.tidy_typography(w.toPlainText())
+        if new == w.toPlainText():
+            self.statusBar().showMessage("Typography already tidy.", 4000)
+            return
+        c = w.textCursor()
+        pos = c.position()
+        c.beginEditBlock()
+        c.select(c.SelectionType.Document)
+        c.insertText(new)
+        c.endEditBlock()
+        c.setPosition(min(pos, len(new)))
+        w.setTextCursor(c)
+        self.statusBar().showMessage(
+            f"Tidied: {counts['quotes']} quote marks, {counts['dashes']} dashes, {counts['ellipses']} ellipses, "
+            f"{counts['spaces']} double spaces. Ctrl+Z undoes it.", 8000)
+
+    def insert_chapter(self):
+        w = self._novel_ed()
+        if not w:
+            return
+        here = w.textCursor().blockNumber()
+        n = sum(1 for _l, b in w.chapters() if b.blockNumber() <= here) + 1
+        words = manuscript.NUM_WORDS
+        label = (f"Chapter {words[n - 1].title()}" if n <= 20 else f"Chapter {n}")
+        c = w.textCursor()
+        c.movePosition(c.MoveOperation.EndOfBlock)
+        c.insertText(f"\n\n# {label}\n\n## \n\n")
+        c.movePosition(c.MoveOperation.Up, n=2)
+        c.movePosition(c.MoveOperation.EndOfBlock)
+        w.setTextCursor(c)
+        w.setFocus()
+
+    def insert_scene_break(self):
+        w = self._novel_ed()
+        if not w:
+            return
+        c = w.textCursor()
+        c.movePosition(c.MoveOperation.EndOfBlock)
+        c.insertText(f"\n\n{manuscript.SCENE_MARK}\n\n")
+        w.setTextCursor(c)
+        w.setFocus()
+
+    def _export_novel_file(self, kind):
+        if not self.current or self.current.kind != "novel":
+            return
+        self._flush(self.current)
+        ext = {"epub": "epub", "docx": "docx"}[kind]
+        path, _ = QFileDialog.getSaveFileName(self, f"Export {ext.upper()}", str(
+            Path(self.settings.value("lastdir", "")) / f"{model.safe_name(self.current.name)}.{ext}"),
+            f"{'EPUB e-book' if kind == 'epub' else 'Word document'} (*.{ext})")
+        if not path:
+            return
+        fmt = manuscript.book_settings(self.current.title)
+        self.current.title.setdefault("book", {})["uid"] = fmt["uid"]   # keep the e-book ID stable
+        try:
+            if kind == "epub":
+                info = manuscript.export_epub(self.current.title, self.current.text, path, fmt)
+                msg = f"EPUB with {info['chapters']} chapter(s)"
+            else:
+                info = manuscript.export_docx(self.current.title, self.current.text, path, fmt)
+                msg = f"Word document with {info['chapters']} chapter(s), {fmt['trim']}"
+        except Exception as ex:  # noqa: BLE001
+            QMessageBox.critical(self, "Export failed", str(ex))
+            return
+        self.statusBar().showMessage(f"Exported {msg} → {path}", 8000)
+
+    def export_epub(self):
+        self._export_novel_file("epub")
+
+    def export_docx(self):
+        self._export_novel_file("docx")
+
     def export_pdf(self):
-        from .pdfexport import export_novel, export_screenplay
+        from .pdfexport import export_book, export_screenplay
         if not self.current:
             return
         self._flush(self.current)
@@ -882,7 +1028,10 @@ class MainWindow(QMainWindow):
             if self.current.kind == "screenplay":
                 n = export_screenplay(self.current.script, path, self.page_size())
             else:
-                n = export_novel(self.current.title, self.current.text, path, self.page_size())
+                fmt = manuscript.book_settings(self.current.title)
+                n = export_book(self.current.title, self.current.text, path, fmt)
+                self.statusBar().showMessage(f"Exported {n} pages ({fmt['trim']}) → {path}", 6000)
+                return
         except Exception as ex:  # noqa: BLE001
             QMessageBox.critical(self, "Export failed", str(ex))
             return
@@ -1087,8 +1236,11 @@ def main():
     else:
         w.show()
     arg = next((a for a in sys.argv[1:] if a.endswith(PROJECT_EXT)), None)
+    doc_arg = next((a for a in sys.argv[1:] if Path(a).suffix.lower() in manuscript.IMPORT_EXTS), None)
     if arg:
         w.open_project(arg)
+    elif doc_arg:
+        w.import_manuscript(doc_arg)
     sys.exit(app.exec())
 
 

@@ -34,7 +34,8 @@ We had dozens of horror screenplays written in the old Celtx desktop app, and we
 - **Gag Sheet.** A printable workshop checklist with Built, Tested and On set boxes for every gag.
 - **Save the Cat beat guide.** Pre-filled beats with target pages, and a live "you're running long" warning, with a horror note on every beat.
 - **Classic desktop feel.** Tab and Enter element flow, index cards, scratchpad, title page, reports. **Imports Celtx 2 (`.celtx`), Final Draft (`.fdx`) and Fountain**, so your old scripts come with you.
-- **Novels too.** Keep the script and the novelisation in one project.
+- **Novels too.** Keep the script and the novelisation in one project, with chapters, subtitles and scene breaks.
+- **Word in, e-book out.** **Import Manuscript** reads Word (`.docx`, and `.doc` via LibreOffice), LibreOffice (`.odt`), RTF and plain text. It finds the chapters and subtitles, keeps the italics and fills in the title page. **Book Format** sets the trim size (pocket 4.25 × 7, digest, trade, A5…), font, spacing and scene breaks. Then export a validated **EPUB**, a print-ready **book PDF**, or a **Word `.docx`** for your editor.
 - **Runtime, word count, spellcheck.** It knows Australian spelling and effects vocabulary.
 - **Zen mode + focus timer.** <kbd>F11</kbd> leaves just you and the page, with a pomodoro timer and a count of the words you write this session.
 - **Your work is yours.** Projects are plain Fountain and Markdown files in a folder you choose. No account, no cloud, no subscription. If GORE DRAFT vanished tomorrow, your scripts would still open in Notepad.
