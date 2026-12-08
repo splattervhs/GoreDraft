@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (QAction, QActionGroup, QDesktopServices, QFontDatabase, QIcon,
                            QKeySequence, QPixmap, QShortcut)
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
                                QDialogButtonBox, QDockWidget, QFileDialog, QFormLayout,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
@@ -18,7 +18,10 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog,
 
 from . import manuscript, model, reports
 from .bookdialog import BookFormatDialog
-from .editor import NovelEdit, ScriptEdit
+from .bookedit import BookEdit as NovelEdit
+from .bookpanel import BookSetupPanel, MatterDialog, PublishDialog
+from .bookribbon import BookRibbon
+from .editor import ScriptEdit
 from .model import (APP_NAME, APP_VERSION, ELEMENTS, PROJECT_EXT, Doc, Project,
                     ScriptData, beat_sheet_paras)
 from .panels import (BreakdownPanel, IndexCardsView, ReportsView, TitlePageView,
@@ -180,6 +183,24 @@ class MainWindow(QMainWindow):
         self.right_dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable)
         self.addDockWidget(Qt.RightDockWidgetArea, self.right_dock)
 
+        # novels: Book Setup dock
+        self.book_panel = BookSetupPanel()
+        self.book_panel.changed.connect(self._book_settings_changed)
+        self.book_panel.matterRequested.connect(self.front_back_matter)
+        self.book_panel.moreRequested.connect(self.book_format)
+        self.book_panel.publishRequested.connect(self.publish)
+        self.book_panel.md_source = lambda: (self._novel_ed().toPlainText() if self._novel_ed() else "")
+        self.book_panel.pages_source = lambda: (self._novel_ed().page_estimate() if self._novel_ed() else 0)
+        self.book_dock = QDockWidget("Book Setup", self)
+        self.book_dock.setObjectName("BookDock")
+        self.book_dock.setWidget(self.book_panel)
+        self.book_dock.setMinimumWidth(300)
+        self.book_dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.book_dock)
+        self.book_dock.hide()
+        self._pre_timer = QTimer(self, singleShot=True, interval=1500)
+        self._pre_timer.timeout.connect(lambda: self.book_dock.isVisible() and self.book_panel.refresh())
+
         # status bar
         self.hint = QLabel("")
         self.stats = QLabel("")
@@ -221,6 +242,10 @@ class MainWindow(QMainWindow):
                         "Curly quotes, em dashes, ellipses and single spaces, in the text itself")
         self.a_ins_chapter = A("Insert Chapter Heading", self.insert_chapter, "Ctrl+Shift+Return")
         self.a_ins_scene = A("Insert Scene Break", self.insert_scene_break, "Ctrl+Shift+8")
+        self.a_matter = A("Front && Back &Matter…", self.front_back_matter, "Ctrl+Shift+M",
+                          "Title page, copyright, dedication, contents, about the author…")
+        self.a_publish = A("&Publish…", self.publish, "Ctrl+Shift+P",
+                           "KDP and IngramSpark paperback PDFs, EPUB, Word, cover template")
         self.a_quit = A("&Quit", self.close, QKeySequence.Quit)
         self.a_add = A("Add Document…", self.add_doc, "Ctrl+Shift+N")
         self.a_beats = A("Insert Save the Cat Beats", self.insert_beats)
@@ -283,12 +308,14 @@ class MainWindow(QMainWindow):
             s.addAction(a)
 
         nv = mb.addMenu("&Novel")
-        for a in (self.a_ins_chapter, self.a_ins_scene, None, self.a_book, self.a_tidy):
+        for a in (self.a_ins_chapter, self.a_ins_scene, None, self.a_matter, self.a_book, self.a_tidy, None,
+                  self.a_publish):
             nv.addSeparator() if a is None else nv.addAction(a)
 
         v = mb.addMenu("&View")
         v.addAction(self.left_dock.toggleViewAction())
         v.addAction(self.right_dock.toggleViewAction())
+        v.addAction(self.book_dock.toggleViewAction())
         v.addSeparator()
         v.addAction(self.a_zen)
         v.addAction(self.a_timer)
@@ -340,6 +367,15 @@ class MainWindow(QMainWindow):
         tb.addAction(self.a_exp_pdf)
         tb.addSeparator()
         tb.addAction(self.a_zen)
+
+        self.addToolBarBreak()
+        self.ribbon = BookRibbon(self)
+        self.ribbon.insert_chapter_cb = self.insert_chapter
+        self.ribbon.publishRequested.connect(self.publish)
+        self.ribbon.setupToggled.connect(self.book_dock.setVisible)
+        self.book_dock.visibilityChanged.connect(self._book_dock_visible)
+        self.addToolBar(self.ribbon)
+        self.ribbon.hide()
 
     def _act(self, text, fn, key=None, tip=None):
         a = QAction(text, self)
@@ -505,7 +541,9 @@ class MainWindow(QMainWindow):
         else:
             w = NovelEdit()
             w.title = d.title
+            w.apply_layout()
             w.setPlainText(d.text)
+            w.modified.connect(self._pre_timer.start)
             w.document().setModified(False)
             w.modified.connect(self.mark_dirty)
             w.chaptersUpdated.connect(self._refresh_outline)
@@ -557,8 +595,8 @@ class MainWindow(QMainWindow):
         self.current = d
         w = self.editors[d.id]
         self.page_stack.setCurrentWidget(w)
-        self.page_stack.setFixedWidth(w.width())
         is_script = isinstance(w, ScriptEdit)
+        self._fit_stack(w)
         self.scratch.blockSignals(True)
         self.scratch.setPlainText(d.scratch)
         self.scratch.blockSignals(False)
@@ -570,9 +608,17 @@ class MainWindow(QMainWindow):
                                     self.a_exp_fdx, self.a_exp_fountain]:
             a.setEnabled(is_script)
         for a in (self.a_exp_md, self.a_exp_epub, self.a_exp_docx, self.a_book, self.a_tidy,
-                  self.a_ins_chapter, self.a_ins_scene):
+                  self.a_ins_chapter, self.a_ins_scene, self.a_matter, self.a_publish):
             a.setEnabled(not is_script)
         self.right_dock.setVisible(is_script)
+        self.ribbon.setVisible(not is_script and not self.zen)
+        self.ribbon.bind(None if is_script else w)
+        if is_script:
+            self.book_dock.hide()
+        else:
+            self.book_panel.load(d.title)
+            if self.settings.value("bookdock", "true") in (True, "true") and not self.zen:
+                self.book_dock.show()
         self.breakdown.set_editor(w if is_script else None)
         if is_script:
             try:
@@ -759,8 +805,9 @@ class MainWindow(QMainWindow):
             words = w.word_count()
             sel = len(w.textCursor().selectedText().split())
             self.stats.setText(f"{f'{sel:,} selected · ' if sel else ''}{words:,} words · "
-                               f"~{max(1, round(words / 250))} ms pages · ~{reports.fmt_runtime(words / 250)} read")
-            self.hint.setText("Novel mode · lines starting with “# ” become chapters · *italic*")
+                               f"~{w.page_estimate()} printed pages · ~{reports.fmt_runtime(words / 250)} read")
+            self.hint.setText("Book Mode · Style menu or Ctrl+Shift+Enter for chapters · Ctrl+B / I / U · "
+                              "Book Setup for trim and margins")
             self.focus_timer.set_words(words)
 
     def _target_changed(self, v):
@@ -788,11 +835,28 @@ class MainWindow(QMainWindow):
     def set_zoom(self, z):
         self.zoom_combo.setCurrentText(f"{z}%")
         for w in self.editors.values():
-            if isinstance(w, ScriptEdit):
-                w.set_zoom(z / 100)
+            w.set_zoom(z / 100 * (1.25 if isinstance(w, NovelEdit) else 1))
         w = self.ed()
         if w:
+            self._fit_stack(w)
+
+    def _fit_stack(self, w):
+        """Screenplays sit as a fixed page on the desk; the book editor fills the desk and draws its own pages."""
+        lay = self.desk.layout()
+        if isinstance(w, ScriptEdit):
+            self.page_stack.setMinimumWidth(0)
             self.page_stack.setFixedWidth(w.width())
+            lay.setStretch(0, 1)
+            lay.setStretch(1, 0)
+            lay.setStretch(2, 1)
+            lay.setContentsMargins(0, 16, 0, 0)
+        else:
+            self.page_stack.setMinimumWidth(0)
+            self.page_stack.setMaximumWidth(16777215)
+            lay.setStretch(0, 0)
+            lay.setStretch(1, 1)
+            lay.setStretch(2, 0)
+            lay.setContentsMargins(0, 0, 0, 0)
 
     # =============================================================== beats
     def insert_beats(self):
@@ -936,25 +1000,21 @@ class MainWindow(QMainWindow):
             return
         dlg = BookFormatDialog(self, manuscript.book_settings(self.current.title))
         if dlg.exec() == QDialog.Accepted:
-            self.current.title["book"] = dlg.values()
+            self.current.title["book"] = {**manuscript.book_settings(self.current.title), **dlg.values()}
             self.mark_dirty()
+            w = self._novel_ed()
+            if w:
+                w.apply_layout()
+            self.book_panel.load(self.current.title)
 
     def tidy_typography(self):
         w = self._novel_ed()
         if not w:
             return
-        new, counts = manuscript.tidy_typography(w.toPlainText())
-        if new == w.toPlainText():
+        counts = w.tidy_typography()
+        if not counts or not any(counts.values()):
             self.statusBar().showMessage("Typography already tidy.", 4000)
             return
-        c = w.textCursor()
-        pos = c.position()
-        c.beginEditBlock()
-        c.select(c.SelectionType.Document)
-        c.insertText(new)
-        c.endEditBlock()
-        c.setPosition(min(pos, len(new)))
-        w.setTextCursor(c)
         self.statusBar().showMessage(
             f"Tidied: {counts['quotes']} quote marks, {counts['dashes']} dashes, {counts['ellipses']} ellipses, "
             f"{counts['spaces']} double spaces. Ctrl+Z undoes it.", 8000)
@@ -965,25 +1025,56 @@ class MainWindow(QMainWindow):
             return
         here = w.textCursor().blockNumber()
         n = sum(1 for _l, b in w.chapters() if b.blockNumber() <= here) + 1
-        words = manuscript.NUM_WORDS
-        label = (f"Chapter {words[n - 1].title()}" if n <= 20 else f"Chapter {n}")
-        c = w.textCursor()
-        c.movePosition(c.MoveOperation.EndOfBlock)
-        c.insertText(f"\n\n# {label}\n\n## \n\n")
-        c.movePosition(c.MoveOperation.Up, n=2)
-        c.movePosition(c.MoveOperation.EndOfBlock)
-        w.setTextCursor(c)
-        w.setFocus()
+        w.insert_chapter(f"Chapter {manuscript.num_words(n).title()}" if n <= 99 else f"Chapter {n}")
 
     def insert_scene_break(self):
         w = self._novel_ed()
         if not w:
             return
-        c = w.textCursor()
-        c.movePosition(c.MoveOperation.EndOfBlock)
-        c.insertText(f"\n\n{manuscript.SCENE_MARK}\n\n")
-        w.setTextCursor(c)
-        w.setFocus()
+        w.insert_scene_break()
+
+    def _book_settings_changed(self, s: dict):
+        if not self.current or self.current.kind != "novel":
+            return
+        self.current.title["book"] = s
+        w = self._novel_ed()
+        if w:
+            w.apply_layout()
+        self.mark_dirty()
+
+    def _book_dock_visible(self, on):
+        self.ribbon.setup.blockSignals(True)
+        self.ribbon.setup.setChecked(on)
+        self.ribbon.setup.blockSignals(False)
+        if self.current and self.current.kind == "novel" and not self.zen:
+            self.settings.setValue("bookdock", "true" if on else "false")
+            if on:
+                self.book_panel.refresh()
+
+    def front_back_matter(self):
+        if not self.current or self.current.kind != "novel":
+            return
+        dlg = MatterDialog(self, self.current.title, manuscript.book_settings(self.current.title))
+        if dlg.exec() == QDialog.Accepted:
+            self.current.title["matter"] = dlg.values()
+            self.mark_dirty()
+            self.book_panel.refresh()
+
+    def publish(self):
+        if not self.current or self.current.kind != "novel":
+            return
+        self._flush(self.current)
+        w = self._novel_ed()
+        fmt = manuscript.book_settings(self.current.title)
+        self.current.title.setdefault("book", {})["uid"] = fmt["uid"]
+        dlg = PublishDialog(self, self.current.title, self.current.text, fmt, w.page_estimate() if w else 100,
+                            self.settings.value("lastdir", str(Path.home())))
+        dlg.exec()
+        s = getattr(dlg, "saved_settings", None)
+        if s:
+            self.current.title["book"] = {**fmt, **{k: s[k] for k in ("kdp", "ingram", "ebook", "word", "out_dir")}}
+            self.mark_dirty()
+            self.book_panel.load(self.current.title)
 
     def _export_novel_file(self, kind):
         if not self.current or self.current.kind != "novel":
@@ -1078,7 +1169,7 @@ class MainWindow(QMainWindow):
             <p>Your work is saved as plain Fountain and Markdown files in a folder you own.
             No accounts, no cloud, no subscription. If this app disappears tomorrow,
             your scripts still open in Notepad.</p>
-            <p>Script font: Courier Prime (SIL Open Font License).<br>
+            <p>Script font: Courier Prime. Book fonts: EB Garamond and Anton. All under the SIL Open Font License.<br>
             Beat structure after Blake Snyder's <i>Save the Cat</i>.</p>
             <p style="color:#888"><small>Celtx and Final Draft are trademarks of their respective owners.
             GORE DRAFT is independent and not affiliated with or endorsed by them.</small></p>""")
@@ -1096,14 +1187,16 @@ class MainWindow(QMainWindow):
         if not self.zen:
             st = self._zen_state = {
                 "left": self.left_dock.isVisible(), "right": self.right_dock.isVisible(),
+                "book": self.book_dock.isVisible(),
                 "full": self.isFullScreen(), "max": self.isMaximized(), "tab": self.tabs.currentIndex()}
             self.zen = True
             self.tabs.setCurrentIndex(TAB_SCRIPT)
-            for wdg in (self.menuBar(), self.toolbar, self.left_dock, self.right_dock,
+            for wdg in (self.menuBar(), self.toolbar, self.ribbon, self.left_dock, self.right_dock, self.book_dock,
                         self.tabs.tabBar(), self.statusBar()):
                 wdg.hide()
             self.desk.setStyleSheet("QWidget#DeskInner { background: #050406; }")
-            self.desk.layout().setContentsMargins(0, 40, 0, 0)
+            if not isinstance(self.ed(), NovelEdit):
+                self.desk.layout().setContentsMargins(0, 40, 0, 0)
             self.showFullScreen()
             self.focus_timer.start_session(self._current_words())
             self.a_timer.setChecked(True)
@@ -1120,8 +1213,11 @@ class MainWindow(QMainWindow):
                 wdg.show()
             self.left_dock.setVisible(st.get("left", True))
             self.right_dock.setVisible(st.get("right", True) and isinstance(self.ed(), ScriptEdit))
+            novel = isinstance(self.ed(), NovelEdit)
+            self.ribbon.setVisible(novel)
+            self.book_dock.setVisible(st.get("book", False) and novel)
             self.desk.setStyleSheet("")
-            self.desk.layout().setContentsMargins(0, 16, 0, 0)
+            self._fit_stack(self.ed())
             if not st.get("full"):
                 self.showMaximized() if st.get("max") else self.showNormal()
             self.tabs.setCurrentIndex(st.get("tab", TAB_SCRIPT))

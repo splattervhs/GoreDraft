@@ -83,4 +83,9 @@ QScrollBar::handle:horizontal {{ background: {LINE}; min-width: 30px; border-rad
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QSplitter::handle {{ background: {LINE}; }}
 QDialog {{ background: {PANEL}; }}
+QCheckBox::indicator, QListView::indicator {{ width: 12px; height: 12px; border: 1px solid #6b5f68; border-radius: 2px; background: {PANEL2}; }}
+QCheckBox::indicator:checked, QListView::indicator:checked {{ background: {BLOOD}; border-color: {BLOOD_HI}; }}
+QRadioButton::indicator {{ width: 11px; height: 11px; border: 1px solid #6b5f68; border-radius: 6px; background: {PANEL2}; }}
+QRadioButton::indicator:checked {{ background: {BLOOD}; border-color: {BLOOD_HI}; }}
+QTextEdit#BookPage {{ background: #1a141c; border: none; }}
 """

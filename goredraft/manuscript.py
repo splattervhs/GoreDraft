@@ -13,17 +13,14 @@ Novel markdown conventions (what the novel editor already uses, plus two small a
 """
 from __future__ import annotations
 
-import html
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 
 IMPORT_EXTS = (".docx", ".docm", ".dotx", ".odt", ".ott", ".fodt", ".rtf", ".doc", ".wps", ".wpd",
@@ -33,6 +30,7 @@ IMPORT_FILTER = ("Manuscripts (*.docx *.docm *.dotx *.odt *.ott *.fodt *.rtf *.d
                  "Rich Text (*.rtf);;Plain text / Markdown (*.txt *.md)")
 NEEDS_OFFICE = (".doc", ".wps", ".wpd")
 SCENE_MARK = "* * *"
+QUOTE_INDENT_IN = 0.4      # a left indent this deep (with no matching first-line pull-back) = block quote
 
 
 class ImportError_(Exception):
@@ -47,6 +45,7 @@ class Para:
     level: int = 0                             # 1 = chapter / title style, 2 = subtitle / sub-heading
     style: str = ""                            # style name, lower case
     page_break: bool = False                   # a page break before this paragraph
+    quote: bool = False                        # indented like a block quote
 
     @property
     def text(self) -> str:
@@ -106,6 +105,8 @@ def _heading_level(name: str, outline: str | None) -> int:
         return 2
     if "subtitle" in n or ("chapter" in n and "sub" in n):
         return 2
+    if re.fullmatch(r"heading\s*[3-6]", n) or outline in ("2", "3", "4", "5"):
+        return 3
     if "chapter" in n and any(k in n for k in ("title", "head", "number", "name")):
         return 1
     return 0
@@ -239,7 +240,15 @@ def read_docx(path, report: Report) -> tuple[list, dict]:
                     elif t == W + "commentReference":
                         counts["comment"] += 1
                 if buf:
-                    p.runs.append(("".join(buf), ital, bold))
+                    text = "".join(buf)
+                    rpr = ch.find(W + "rPr")
+                    if rpr is not None:
+                        u = rpr.find(W + "u")
+                        if u is not None and (u.get(W + "val") or "single") not in ("none", "0"):
+                            text = f"<u>{text}</u>" if text.strip() else text
+                        if rpr.find(W + "smallCaps") is not None and _on(rpr.find(W + "smallCaps")):
+                            text = f"<sc>{text}</sc>" if text.strip() else text
+                    p.runs.append((text, ital, bold))
             elif tag in (W + "del", W + "moveFrom"):
                 counts["del"] += 1
             elif tag in (W + "hyperlink", W + "ins", W + "moveTo", W + "smartTag", W + "fldSimple",
@@ -263,10 +272,21 @@ def read_docx(path, report: Report) -> tuple[list, dict]:
                     p.align = _norm_align(jc.get(W + "val") if jc is not None else _style_prop(styles, sid, "align"))
                     if ppr.find(W + "pageBreakBefore") is not None and _on(ppr.find(W + "pageBreakBefore")):
                         p.page_break = True
+                    ind = ppr.find(W + "ind")
+                    if ind is not None:
+                        left = ind.get(W + "left") or ind.get(W + "start") or "0"
+                        hang = ind.get(W + "hanging") or "0"
+                        try:
+                            if int(left) >= QUOTE_INDENT_IN * 1440 and int(hang) == 0:
+                                p.quote = True
+                        except ValueError:
+                            pass
                     ol = ppr.find(W + "outlineLvl")
                     lv = _heading_level("", ol.get(W + "val")) if ol is not None else 0
                     p.level = lv or _style_level(styles, sid)
                     p.style = (styles.get(sid, {}).get("name") or "").lower()
+                    if p.style in ("quote", "intense quote", "block text", "block quote", "blockquote"):
+                        p.quote = True
                 if pending_break[0]:
                     p.page_break = True
                     pending_break[0] = False
@@ -324,8 +344,14 @@ def _odf_styles(*roots) -> dict:
                 display=(st.get(_q("style", "display-name")) or name or ""),
                 parent=st.get(_q("style", "parent-style-name")),
                 outline=st.get(_q("style", "default-outline-level")),
-                italic=None, bold=None, align=None, brk=None)
+                italic=None, bold=None, align=None, brk=None, u=None, sc=None, indent=None)
             if tp is not None:
+                us = tp.get(_q("style", "text-underline-style"))
+                if us:
+                    d["u"] = us != "none"
+                fv = tp.get(_q("fo", "font-variant"))
+                if fv:
+                    d["sc"] = fv == "small-caps"
                 fs = tp.get(_q("fo", "font-style"))
                 fw = tp.get(_q("fo", "font-weight"))
                 if fs:
@@ -335,8 +361,19 @@ def _odf_styles(*roots) -> dict:
             if pp is not None:
                 d["align"] = pp.get(_q("fo", "text-align"))
                 d["brk"] = pp.get(_q("fo", "break-before"))
+                ml = pp.get(_q("fo", "margin-left"))
+                if ml:
+                    d["indent"] = _len_in(ml)
             out[name] = d
     return out
+
+
+def _len_in(v: str) -> float:
+    m = re.match(r"^\s*(-?[\d.]+)\s*(in|cm|mm|pt|pc)?", v or "")
+    if not m:
+        return 0.0
+    n = float(m.group(1))
+    return {"in": n, "cm": n / 2.54, "mm": n / 25.4, "pt": n / 72, "pc": n / 6}.get(m.group(2) or "in", n)
 
 
 def _odf_prop(styles, name, key):
@@ -400,7 +437,14 @@ def read_odt(path, report: Report) -> tuple[list, dict]:
                 sn = ch.get(_q("text", "style-name"))
                 i2 = _odf_prop(styles, sn, "italic")
                 b2 = _odf_prop(styles, sn, "bold")
+                n0 = len(p.runs)
                 inline(ch, p, ital if i2 is None else i2, bold if b2 is None else b2)
+                for key, tag in (("u", "u"), ("sc", "sc")):
+                    if _odf_prop(styles, sn, key) and len(p.runs) > n0:
+                        t0, i0, b0 = p.runs[n0]
+                        p.runs[n0] = (f"<{tag}>" + t0, i0, b0)
+                        t1, i1, b1 = p.runs[-1]
+                        p.runs[-1] = (t1 + f"</{tag}>", i1, b1)
             elif tag == _q("text", "s"):
                 p.runs.append((" " * int(ch.get(_q("text", "c"), "1")), ital, bold))
             elif tag == _q("text", "tab"):
@@ -441,6 +485,7 @@ def read_odt(path, report: Report) -> tuple[list, dict]:
                 else:
                     p.level = _odf_level(styles, sn)
                 p.style = (styles.get(sn, {}).get("display") or "").lower()
+                p.quote = (_odf_prop(styles, sn, "indent") or 0) >= QUOTE_INDENT_IN or "quot" in p.style
                 ital = bool(_odf_prop(styles, sn, "italic"))
                 bold = bool(_odf_prop(styles, sn, "bold"))
                 inline(ch, p, ital, bold)
@@ -488,7 +533,8 @@ def read_rtf(path, report: Report) -> tuple[list, dict]:
     paras: list[Para] = []
     stylesheet: dict = {}
     stack = []
-    st = dict(skip=False, ital=False, bold=False, uc=1, dest="", s=None, sheet_s=None)
+    st = dict(skip=False, ital=False, bold=False, ul=False, scaps=False, uc=1, dest="", s=None, sheet_s=None)
+    left_indent = [0]
     cur = Para()
     para_style = [None]
     align = [""]
@@ -499,6 +545,7 @@ def read_rtf(path, report: Report) -> tuple[list, dict]:
     def flush():
         nonlocal cur
         cur.align = align[0]
+        cur.quote = left_indent[0] >= QUOTE_INDENT_IN * 1440
         sid = para_style[0]
         if sid is not None and sid in stylesheet:
             cur.style = stylesheet[sid].lower()
@@ -520,6 +567,10 @@ def read_rtf(path, report: Report) -> tuple[list, dict]:
         if st["dest"] == "stylesheet":
             sheet_buf.append(text)
             return
+        if st["ul"] and text.strip():
+            text = f"<u>{text}</u>"
+        if st["scaps"] and text.strip():
+            text = f"<sc>{text}</sc>"
         cur.runs.append((text, st["ital"], st["bold"]))
 
     first_in_group = False
@@ -563,6 +614,15 @@ def read_rtf(path, report: Report) -> tuple[list, dict]:
             elif word == "pard":
                 align[0] = ""
                 para_style[0] = None
+                left_indent[0] = 0
+            elif word == "li" and arg is not None:
+                left_indent[0] = int(arg)
+            elif word == "ul":
+                st["ul"] = arg != "0"
+            elif word in ("ulnone", "ul0"):
+                st["ul"] = False
+            elif word == "scaps":
+                st["scaps"] = arg != "0"
             elif word == "qc":
                 align[0] = "center"
             elif word == "qr":
@@ -578,7 +638,7 @@ def read_rtf(path, report: Report) -> tuple[list, dict]:
             elif word == "b":
                 st["bold"] = arg != "0"
             elif word == "plain":
-                st["ital"] = st["bold"] = False
+                st["ital"] = st["bold"] = st["ul"] = st["scaps"] = False
             elif word == "page":
                 if cur.runs:
                     pending_page[0] = True
@@ -716,7 +776,7 @@ def _md_escape(t: str) -> str:
 
 
 def _line_start_escape(line: str) -> str:
-    m = re.match(r"^(\s*)(#{1,6}\s|>|[-+]\s|\d+[.)]\s)", line)
+    m = re.match(r"^(\s*)(#{1,6}\s|>|->|[-+]\s|\d+[.)]\s|\\newpage)", line)
     if m:
         return line[:len(m.group(1))] + "\\" + line[len(m.group(1)):]
     return line
@@ -852,6 +912,8 @@ def structure(paras: list[Para], meta: dict, report: Report, smart_case=True) ->
         t = p.plain
         if not t:
             empties += 1
+            if p.page_break and k + 1 < len(paras):
+                paras[k + 1].page_break = True     # a break on an empty paragraph belongs to the next one
             k += 1
             continue
         if empties >= 2 and sparse_empties and out and not after_heading and out[-1] != SCENE_MARK:
@@ -877,17 +939,23 @@ def structure(paras: list[Para], meta: dict, report: Report, smart_case=True) ->
                     continue
             k += 1
             continue
+        if p.page_break and n_chap and not after_heading and out and out[-1] != "\\newpage":
+            out.append("\\newpage")      # a page break inside a chapter
         if _is_scene_break(t):
             if out and out[-1] != SCENE_MARK and not after_heading:
                 out.append(SCENE_MARK)
                 n_scene += 1
             k += 1
             continue
-        if p.level == 2:
-            out.append("## " + _md_escape(t))
+        if p.level in (2, 3):
+            out.append("### " + _md_escape(t))
         else:
             md = runs_to_md(p.runs)
-            if md:
+            if md and p.quote:
+                out.append("> " + md.replace("\\\n", "\\\n> "))
+            elif md and p.align == "center" and len(t) < 200:
+                out.append("->" + md + "<-")
+            elif md:
                 out.append(md)
         after_heading = False
         k += 1
@@ -994,466 +1062,7 @@ def tidy_typography(text: str) -> tuple[str, dict]:
     return "\n".join(out), counts
 
 
-# =============================================================== book model (markdown -> blocks)
-@dataclass
-class Block:
-    kind: str                 # 'chapter' | 'para' | 'scene' | 'heading'
-    text: str = ""            # markdown inline (para / heading) or chapter title
-    sub: str = ""             # chapter subtitle
-    first: bool = False       # first paragraph after a chapter heading / scene break
-
-
-def parse_book(md: str) -> list[Block]:
-    paras = [p for p in re.split(r"\n[ \t]*\n", md.replace("\r\n", "\n"))]
-    blocks: list[Block] = []
-    for raw in paras:
-        p = raw.strip("\n")
-        if not p.strip():
-            continue
-        lines = p.split("\n")
-        # a paragraph can start with a heading line followed by text with no blank line
-        while lines and re.match(r"^#{1,6}\s", lines[0]):
-            line = lines.pop(0)
-            m = re.match(r"^(#{1,6})\s+(.*)$", line)
-            level, text = len(m.group(1)), m.group(2).strip()
-            if level == 1:
-                blocks.append(Block("chapter", text))
-            elif level == 2 and blocks and blocks[-1].kind == "chapter" and not blocks[-1].sub:
-                blocks[-1].sub = text
-            else:
-                blocks.append(Block("heading", text))
-        if not lines:
-            continue
-        body = "\n".join(lines).strip()
-        if re.fullmatch(r"(\*\s*){3,}|(-\s*){3,}|(_\s*){3,}|#|~+|\u2042|\u2766|\u2022\s*\u2022\s*\u2022", body):
-            blocks.append(Block("scene"))
-            continue
-        blocks.append(Block("para", body))
-    prev = None
-    for b in blocks:
-        if b.kind == "para":
-            b.first = prev is None or prev.kind in ("chapter", "scene", "heading")
-        prev = b
-    return blocks
-
-
-_INLINE = re.compile(r"\\(.)|(\*\*\*|\*\*|\*|___|__|_)")
-
-
-def inline_tokens(md: str):
-    """Yield (text, italic, bold) runs from a markdown inline string. Line breaks come through as '\n'."""
-    md = re.sub(r"\\\n", "\n", md)
-    md = re.sub(r"[ \t]*\n[ \t]*", lambda m: "\n" if "\n" in m.group(0) else " ", md)
-    ital = bold = False
-    buf = []
-    pos = 0
-    out = []
-
-    def push():
-        if buf:
-            out.append(("".join(buf), ital, bold))
-            buf.clear()
-    for m in _INLINE.finditer(md):
-        buf.append(md[pos:m.start()])
-        pos = m.end()
-        if m.group(1) is not None:
-            buf.append(m.group(1))
-            continue
-        tok = m.group(2)
-        before = md[m.start() - 1] if m.start() else " "
-        after = md[m.end()] if m.end() < len(md) else " "
-        # underscores inside words are literal (snake_case)
-        if tok[0] == "_" and before.isalnum() and after.isalnum():
-            buf.append(tok)
-            continue
-        # a lone asterisk surrounded by spaces is literal
-        if before.isspace() and after.isspace():
-            buf.append(tok)
-            continue
-        push()
-        if len(tok) == 3:
-            ital, bold = not ital, not bold
-        elif len(tok) == 2:
-            bold = not bold
-        else:
-            ital = not ital
-    buf.append(md[pos:])
-    push()
-    return [(t, i, b) for t, i, b in out if t]
-
-
-def inline_html(md: str) -> str:
-    parts = []
-    for t, i, b in inline_tokens(md):
-        s = html.escape(t, quote=False).replace("\n", "<br/>")
-        if b:
-            s = f"<strong>{s}</strong>"
-        if i:
-            s = f"<em>{s}</em>"
-        parts.append(s)
-    return "".join(parts)
-
-
-def plain_inline(md: str) -> str:
-    return "".join(t for t, _i, _b in inline_tokens(md))
-
-
-# =============================================================== book format
-TRIMS = {   # name: (width in, height in, inner margin in, outer margin in, top in, bottom in)
-    "Pocket 4.25 × 7 in": (4.25, 7.0, 0.62, 0.53, 0.62, 0.62),
-    "Digest 5.5 × 8.5 in": (5.5, 8.5, 0.75, 0.6, 0.7, 0.7),
-    "Trade 5 × 8 in": (5.0, 8.0, 0.7, 0.55, 0.65, 0.65),
-    "Trade 6 × 9 in": (6.0, 9.0, 0.8, 0.65, 0.75, 0.75),
-    "A5 (148 × 210 mm)": (5.83, 8.27, 0.75, 0.6, 0.7, 0.7),
-    "B-format (129 × 198 mm)": (5.08, 7.8, 0.7, 0.55, 0.65, 0.65),
-    "Manuscript A4": (8.27, 11.69, 1.0, 1.0, 1.0, 1.0),
-    "Manuscript Letter": (8.5, 11.0, 1.0, 1.0, 1.0, 1.0),
-}
-FONTS = ["Georgia", "Garamond", "EB Garamond", "Palatino Linotype", "Book Antiqua", "Times New Roman",
-         "Libre Baskerville", "Crimson Text", "Courier Prime", "Courier New"]
-SCENE_GLYPHS = ["* * *", "❦", "◆ ◆ ◆", "#", "~", "• • •", "(blank space)"]
-
-DEFAULT_BOOK = dict(
-    trim="Pocket 4.25 × 7 in", font="Georgia", size=10.5, leading=1.3, indent=1.5, justify=True,
-    block_paras=False, chapter_page=True, chapter_label=True, drop_cap=False, scene="* * *",
-    smart=True, language="en-AU", publisher="", cover="", uid="", headers=True,
-)
-
-
-def book_settings(title: dict) -> dict:
-    b = dict(DEFAULT_BOOK)
-    b.update(title.get("book") or {})
-    if not b.get("uid"):
-        b["uid"] = str(uuid.uuid4())
-    return b
-
-
-def _prep_text(md: str, fmt: dict) -> str:
-    return tidy_typography(md)[0] if fmt.get("smart", True) else md
-
-
-def _scene_glyph(fmt):
-    g = fmt.get("scene", "* * *")
-    return "" if g.startswith("(") else g
-
-
-# =============================================================== EPUB 3
-def book_css(fmt: dict) -> str:
-    serif = fmt.get("font", "Georgia")
-    ind = 0 if fmt.get("block_paras") else fmt.get("indent", 1.5)
-    gap = "0.7em" if fmt.get("block_paras") else "0"
-    return f"""@charset "utf-8";
-body {{ font-family: "{serif}", Georgia, "Times New Roman", serif; line-height: {fmt.get('leading', 1.3)};
-       margin: 0 4%; }}
-p {{ margin: 0 0 {gap} 0; text-indent: {ind}em; text-align: {'justify' if fmt.get('justify', True) else 'left'};
-     hyphens: auto; -webkit-hyphens: auto; -epub-hyphens: auto; widows: 2; orphans: 2; }}
-p.first, p.noindent {{ text-indent: 0; }}
-{'p.first::first-letter { float: left; font-size: 3.1em; line-height: 0.85; margin: 0.06em 0.08em 0 0; font-weight: bold; }' if fmt.get('drop_cap') else ''}
-h1.chapter {{ text-align: center; margin: 22% 0 2.2em 0; font-weight: normal; page-break-before: always;
-             break-before: page; hyphens: none; }}
-h1.chapter .label {{ display: block; font-size: 0.75em; letter-spacing: 0.25em; text-transform: uppercase; }}
-h1.chapter .sub {{ display: block; font-size: 1.15em; font-style: italic; margin-top: 0.5em; }}
-h2.sub {{ text-align: center; font-size: 1em; font-style: italic; font-weight: normal; margin: 1.5em 0 1em; }}
-p.scene {{ text-align: center; text-indent: 0; margin: 1em 0; letter-spacing: 0.3em; }}
-.titlepage {{ text-align: center; margin-top: 30%; }}
-.titlepage h1 {{ font-size: 2em; letter-spacing: 0.08em; text-transform: uppercase; margin: 0 0 0.4em; }}
-.titlepage .subtitle {{ font-style: italic; text-indent: 0; text-align: center; margin: 0 0 3em; }}
-.titlepage .author {{ text-indent: 0; text-align: center; letter-spacing: 0.15em; text-transform: uppercase; }}
-.credits {{ margin-top: 40%; font-size: 0.8em; }}
-.credits p {{ text-indent: 0; text-align: center; margin-bottom: 0.6em; }}
-.cover {{ text-align: center; margin: 0; padding: 0; }}
-.cover img {{ max-width: 100%; max-height: 100%; }}
-nav ol {{ list-style: none; padding-left: 0; }}
-"""
-
-
-def _xhtml(title: str, body: str, lang: str, extra_ns="") -> str:
-    return ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"{extra_ns} '
-            f'xml:lang="{lang}" lang="{lang}">\n<head><meta charset="utf-8"/><title>{html.escape(title)}</title>'
-            '<link rel="stylesheet" type="text/css" href="style.css"/></head>\n'
-            f"<body>\n{body}\n</body>\n</html>\n")
-
-
-def _chapter_parts(b: Block, fmt: dict):
-    label = plain_inline(b.text)
-    sub = plain_inline(b.sub) if b.sub else ""
-    return label, sub
-
-
-def split_chapters(blocks: list[Block]) -> list[tuple[Block | None, list[Block]]]:
-    secs: list[tuple[Block | None, list[Block]]] = []
-    cur_head, cur = None, []
-    for b in blocks:
-        if b.kind == "chapter":
-            if cur_head is not None or cur:
-                secs.append((cur_head, cur))
-            cur_head, cur = b, []
-        else:
-            cur.append(b)
-    if cur_head is not None or cur:
-        secs.append((cur_head, cur))
-    return secs
-
-
-def export_epub(title: dict, md: str, path, fmt: dict | None = None) -> dict:
-    fmt = fmt or book_settings(title)
-    lang = fmt.get("language") or "en"
-    md = _prep_text(md, fmt)
-    blocks = parse_book(md)
-    secs = split_chapters(blocks)
-    book_title = title.get("title") or "Untitled"
-    author = title.get("author", "")
-    uid = fmt.get("uid") or str(uuid.uuid4())
-    modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    glyph = html.escape(_scene_glyph(fmt)) or "&#160;"
-    files = []          # (id, href, media, xhtml_content or bytes, in_spine, props)
-    toc = []            # (href, label)
-
-    cover = fmt.get("cover") or ""
-    if cover and Path(cover).is_file():
-        ext = Path(cover).suffix.lower()
-        media = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif",
-                 "webp": "image/webp"}.get(ext[1:], "image/jpeg")
-        files.append(("cover-image", f"images/cover{ext}", media, Path(cover).read_bytes(), False, "cover-image"))
-        files.append(("cover", "cover.xhtml", "application/xhtml+xml",
-                      _xhtml("Cover", f'<section class="cover" epub:type="cover"><img src="images/cover{ext}" '
-                                      f'alt="{html.escape(book_title)}"/></section>', lang), True, ""))
-    tp = [f"<h1>{html.escape(book_title)}</h1>"]
-    if title.get("subtitle"):
-        tp.append(f'<p class="subtitle">{html.escape(title["subtitle"])}</p>')
-    if author:
-        tp.append(f'<p class="author">{html.escape(author)}</p>')
-    files.append(("titlepage", "title.xhtml", "application/xhtml+xml",
-                  _xhtml(book_title, f'<section class="titlepage" epub:type="titlepage">{"".join(tp)}</section>', lang),
-                  True, ""))
-    toc.append(("title.xhtml", "Title Page"))
-    cred = [title.get(k, "") for k in ("source", "draft", "copyright")]
-    cred_lines = [ln for c in cred for ln in c.split("\n") if ln.strip()]
-    if fmt.get("publisher"):
-        cred_lines.append(fmt["publisher"])
-    if cred_lines:
-        files.append(("credits", "credits.xhtml", "application/xhtml+xml",
-                      _xhtml("Credits", '<section class="credits" epub:type="copyright-page">' +
-                             "".join(f"<p>{html.escape(l)}</p>" for l in cred_lines) + "</section>", lang), True, ""))
-    n = 0
-    for head, body in secs:
-        n += 1
-        parts = []
-        if head is not None:
-            label, sub = _chapter_parts(head, fmt)
-            inner = f'<span class="label">{html.escape(label)}</span>'
-            if sub:
-                inner += f'<span class="sub">{html.escape(sub)}</span>'
-            parts.append(f'<h1 class="chapter">{inner}</h1>')
-            toc_label = f"{label}: {sub}" if sub else label
-        else:
-            toc_label = "Opening"
-        for b in body:
-            if b.kind == "para":
-                cls = ' class="first"' if b.first else ""
-                parts.append(f"<p{cls}>{inline_html(b.text)}</p>")
-            elif b.kind == "scene":
-                parts.append(f'<p class="scene" role="separator">{glyph}</p>')
-            elif b.kind == "heading":
-                parts.append(f'<h2 class="sub">{inline_html(b.text)}</h2>')
-        href = f"chap{n:03d}.xhtml"
-        files.append((f"c{n:03d}", href, "application/xhtml+xml",
-                      _xhtml(toc_label, '<section epub:type="chapter">\n' + "\n".join(parts) + "\n</section>", lang),
-                      True, ""))
-        toc.append((href, toc_label))
-    # nav + ncx
-    nav = ('<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>' +
-           "".join(f'<li><a href="{h}">{html.escape(l)}</a></li>' for h, l in toc) + "</ol></nav>")
-    if any(f[0] == "cover" for f in files):
-        nav += ('<nav epub:type="landmarks" hidden=""><ol><li><a epub:type="cover" href="cover.xhtml">Cover</a></li>'
-                f'<li><a epub:type="bodymatter" href="{toc[1][0] if len(toc) > 1 else toc[0][0]}">Start</a></li></ol></nav>')
-    files.append(("nav", "nav.xhtml", "application/xhtml+xml", _xhtml("Contents", nav, lang), False, "nav"))
-    ncx_points = "".join(
-        f'<navPoint id="np{i}" playOrder="{i}"><navLabel><text>{html.escape(l)}</text></navLabel>'
-        f'<content src="{h}"/></navPoint>' for i, (h, l) in enumerate(toc, 1))
-    ncx = ('<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
-           f'<head><meta name="dtb:uid" content="urn:uuid:{uid}"/></head>'
-           f"<docTitle><text>{html.escape(book_title)}</text></docTitle><navMap>{ncx_points}</navMap></ncx>")
-    files.append(("ncx", "toc.ncx", "application/x-dtbncx+xml", ncx, False, ""))
-    files.append(("css", "style.css", "text/css", book_css(fmt), False, ""))
-    manifest = "".join(
-        f'<item id="{i}" href="{h}" media-type="{m}"{f" properties={chr(34)}{p}{chr(34)}" if p else ""}/>'
-        for i, h, m, _c, _s, p in files)
-    spine = "".join(f'<itemref idref="{i}"/>' for i, _h, _m, _c, s, _p in files if s)
-    meta_cover = '<meta name="cover" content="cover-image"/>' if any(f[0] == "cover-image" for f in files) else ""
-    opf = ('<?xml version="1.0" encoding="utf-8"?>\n'
-           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">'
-           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
-           f'<dc:identifier id="bookid">urn:uuid:{uid}</dc:identifier>'
-           f"<dc:title>{html.escape(book_title)}</dc:title>"
-           f"<dc:language>{html.escape(lang)}</dc:language>"
-           + (f"<dc:creator>{html.escape(author)}</dc:creator>" if author else "")
-           + (f"<dc:publisher>{html.escape(fmt['publisher'])}</dc:publisher>" if fmt.get("publisher") else "")
-           + f'<meta property="dcterms:modified">{modified}</meta>{meta_cover}'
-           '<meta name="generator" content="GORE DRAFT"/>'
-           f'</metadata><manifest>{manifest}</manifest><spine toc="ncx">{spine}</spine></package>')
-    container = ('<?xml version="1.0" encoding="utf-8"?>\n<container version="1.0" '
-                 'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
-                 '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
-                 "</rootfiles></container>")
-    with zipfile.ZipFile(path, "w") as z:
-        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-        z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
-        for _i, h, _m, c, _s, _p in files:
-            z.writestr(f"OEBPS/{h}", c if isinstance(c, bytes) else c.encode("utf-8"),
-                       compress_type=zipfile.ZIP_DEFLATED)
-    return dict(chapters=sum(1 for h, _ in secs if h is not None), files=len(files))
-
-
-# =============================================================== DOCX (Word / LibreOffice round trip)
-def _x(s: str) -> str:
-    return html.escape(s, quote=False)
-
-
-def _w_runs(md: str) -> str:
-    out = []
-    for t, i, b in inline_tokens(md):
-        rpr = ("<w:b/>" if b else "") + ("<w:i/>" if i else "")
-        rpr = f"<w:rPr>{rpr}</w:rPr>" if rpr else ""
-        pieces = t.split("\n")
-        for k, piece in enumerate(pieces):
-            if k:
-                out.append(f"<w:r>{rpr}<w:br/></w:r>")
-            if piece:
-                out.append(f'<w:r>{rpr}<w:t xml:space="preserve">{_x(piece)}</w:t></w:r>')
-    return "".join(out)
-
-
-def _w_p(style: str, runs_xml: str, extra_ppr: str = "") -> str:
-    return f'<w:p><w:pPr><w:pStyle w:val="{style}"/>{extra_ppr}</w:pPr>{runs_xml}</w:p>'
-
-
-def _w_text(t: str) -> str:
-    return f'<w:r><w:t xml:space="preserve">{_x(t)}</w:t></w:r>'
-
-
-def export_docx(title: dict, md: str, path, fmt: dict | None = None) -> dict:
-    fmt = fmt or book_settings(title)
-    md = _prep_text(md, fmt)
-    blocks = parse_book(md)
-    tw = lambda inch: int(round(inch * 1440))
-    wi, hi, inner, outer, top, bottom = TRIMS.get(fmt.get("trim"), TRIMS[DEFAULT_BOOK["trim"]])
-    size = int(round(float(fmt.get("size", 11)) * 2))
-    line = int(round(240 * float(fmt.get("leading", 1.3))))
-    indent = 0 if fmt.get("block_paras") else int(round(float(fmt.get("indent", 1.5)) * float(fmt.get("size", 11)) * 20))
-    after = int(round(float(fmt.get("size", 11)) * 20 * 0.6)) if fmt.get("block_paras") else 0
-    jc = "both" if fmt.get("justify", True) else "left"
-    font = _x(fmt.get("font", "Georgia"))
-    book_title = title.get("title") or "Untitled"
-    body = []
-    # title page
-    body.append(_w_p("Title", _w_text(book_title)))
-    if title.get("subtitle"):
-        body.append(_w_p("Subtitle", _w_text(title["subtitle"])))
-    if title.get("author"):
-        body.append(_w_p("Author", _w_text(title["author"])))
-    cred = [ln for k in ("source", "draft", "copyright") for ln in title.get(k, "").split("\n") if ln.strip()]
-    if fmt.get("publisher"):
-        cred.append(fmt["publisher"])
-    if cred:
-        body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-        for ln in cred:
-            body.append(_w_p("Credits", _w_text(ln)))
-    glyph = _scene_glyph(fmt)
-    for b in blocks:
-        if b.kind == "chapter":
-            label, sub = plain_inline(b.text), plain_inline(b.sub) if b.sub else ""
-            body.append(_w_p("Heading1", _w_text(label)))
-            if sub:
-                body.append(_w_p("ChapterSubtitle", _w_text(sub)))
-        elif b.kind == "heading":
-            body.append(_w_p("Heading2", _w_runs(b.text)))
-        elif b.kind == "scene":
-            body.append(_w_p("SceneBreak", _w_text(glyph or " ")))
-        else:
-            body.append(_w_p("FirstParagraph" if b.first else "BodyText", _w_runs(b.text)))
-    sect = (f'<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/>'
-            f'<w:pgSz w:w="{tw(wi)}" w:h="{tw(hi)}"/>'
-            f'<w:pgMar w:top="{tw(top)}" w:right="{tw(outer)}" w:bottom="{tw(bottom)}" w:left="{tw(inner)}" '
-            f'w:header="{tw(0.35)}" w:footer="{tw(0.3)}" w:gutter="0"/><w:titlePg/></w:sectPr>')
-    ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
-          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
-    document = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document {ns}><w:body>'
-                + "".join(body) + sect + "</w:body></w:document>")
-    chap_before = "<w:pageBreakBefore/>" if fmt.get("chapter_page", True) else ""
-
-    def style(sid, name, ppr="", rpr="", based="Normal", nxt="BodyText", kind="paragraph"):
-        b = f'<w:basedOn w:val="{based}"/>' if based else ""
-        return (f'<w:style w:type="{kind}" w:customStyle="1" w:styleId="{sid}"><w:name w:val="{name}"/>{b}'
-                f'<w:next w:val="{nxt}"/><w:qFormat/><w:pPr>{ppr}</w:pPr><w:rPr>{rpr}</w:rPr></w:style>')
-    styles = (
-        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles {ns}>'
-        f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}" '
-        f'w:eastAsia="{font}"/><w:sz w:val="{size}"/><w:szCs w:val="{size}"/><w:lang w:val="{_x(fmt.get("language", "en-AU"))}"/>'
-        f'</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="{line}" w:lineRule="auto"/>'
-        f'</w:pPr></w:pPrDefault></w:docDefaults>'
-        f'<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/>'
-        f'<w:pPr><w:widowControl/></w:pPr></w:style>'
-        + style("BodyText", "Body Text", f'<w:spacing w:after="{after}"/><w:ind w:firstLine="{indent}"/><w:jc w:val="{jc}"/>')
-        + style("FirstParagraph", "First Paragraph", f'<w:spacing w:after="{after}"/><w:ind w:firstLine="0"/><w:jc w:val="{jc}"/>', based="BodyText")
-        + style("Heading1", "heading 1", f'{chap_before}<w:keepNext/><w:spacing w:before="{tw(1.1)}" w:after="{tw(0.12)}"/>'
-                '<w:jc w:val="center"/><w:outlineLvl w:val="0"/>', '<w:caps/><w:spacing w:val="40"/>', nxt="ChapterSubtitle")
-        + style("ChapterSubtitle", "Chapter Subtitle", f'<w:keepNext/><w:spacing w:after="{tw(0.45)}"/><w:jc w:val="center"/>',
-                f'<w:i/><w:sz w:val="{int(size * 1.25)}"/>', nxt="FirstParagraph")
-        + style("Heading2", "heading 2", '<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/><w:outlineLvl w:val="1"/>',
-                "<w:i/>", nxt="FirstParagraph")
-        + style("SceneBreak", "Scene Break", '<w:spacing w:before="200" w:after="200"/><w:jc w:val="center"/>', nxt="FirstParagraph")
-        + style("Title", "Title", f'<w:spacing w:before="{tw(1.6)}" w:after="240"/><w:jc w:val="center"/>',
-                f'<w:b/><w:caps/><w:sz w:val="{int(size * 2.2)}"/>', nxt="Subtitle")
-        + style("Subtitle", "Subtitle", '<w:spacing w:after="600"/><w:jc w:val="center"/>', f'<w:i/><w:sz w:val="{int(size * 1.2)}"/>', nxt="Author")
-        + style("Author", "Author", '<w:jc w:val="center"/>', '<w:caps/><w:spacing w:val="30"/>', nxt="BodyText")
-        + style("Credits", "Credits", '<w:spacing w:after="120"/><w:jc w:val="center"/>', f'<w:sz w:val="{int(size * 0.8)}"/>', nxt="Credits")
-        + style("Footer", "footer", '<w:jc w:val="center"/>', f'<w:sz w:val="{int(size * 0.8)}"/>')
-        + "</w:styles>")
-    footer = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr {ns}><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr>'
-              '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
-              '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'
-              "</w:p></w:ftr>")
-    ctypes = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-              '<Default Extension="xml" ContentType="application/xml"/>'
-              '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-              '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
-              '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
-              '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
-              '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
-              '</Types>')
-    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
-            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
-            '</Relationships>')
-    doc_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
-                '<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
-                '<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
-                '</Relationships>')
-    settings = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings {ns}>'
-                f'<w:autoHyphenation/><w:defaultTabStop w:val="720"/><w:compat/></w:settings>')
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    core = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-            '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
-            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
-            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-            f"<dc:title>{_x(book_title)}</dc:title><dc:creator>{_x(title.get('author', ''))}</dc:creator>"
-            f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created>'
-            f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now}</dcterms:modified></cp:coreProperties>')
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", ctypes)
-        z.writestr("_rels/.rels", rels)
-        z.writestr("word/_rels/document.xml.rels", doc_rels)
-        z.writestr("word/document.xml", document)
-        z.writestr("word/styles.xml", styles)
-        z.writestr("word/settings.xml", settings)
-        z.writestr("word/footer1.xml", footer)
-        z.writestr("docProps/core.xml", core)
-    return dict(chapters=sum(1 for b in blocks if b.kind == "chapter"))
+# =============================================================== the book engine lives in book.py
+from .book import (  # noqa: E402,F401  (re-exported for older callers)
+    DEFAULT_BOOK, FONTS, SCENE_GLYPHS, TRIMS, Block, book_settings, export_docx, export_epub,
+    inline_html, inline_tokens, num_words, parse_book, plain_inline, split_chapters)
