@@ -128,6 +128,7 @@
   .pdfbar { max-width: 210mm; margin: 0 auto 4mm; display: flex; justify-content: space-between; padding: 0 2mm;
             font: 700 10pt "Courier Prime", monospace; letter-spacing: 1px; }
   .pdfbar a { color: #f1e6c8; text-decoration: none; } .pdfbar a:last-child { color: #ff3b3b; }
+  h3 { break-after: avoid; page-break-after: avoid; }
   @media print {
     .pdfbar { display: none; }
     :root { --paper: #ffffff; }
@@ -157,7 +158,7 @@
 <section class="cover">
   <div class="art"></div>
   <div class="title">
-    <div class="rtfm"><b>RTFM</b><span>BETA 0.2.1</span></div>
+    <div class="rtfm"><b>RTFM</b><span>BETA 0.3.0</span></div>
     <div class="kicker">GORE DRAFT · THE OFFICIAL MANUAL</div>
     <h1>Read This<br><em>Fucking</em><br>Manual</h1>
     <p class="sub">Everything you need to write a horror script, break down every gag, and get it to set. Short chapters, lots of pictures, no padding.</p>
@@ -177,7 +178,7 @@
     <li><b>06</b><span>Break down the gore<small>Tagging every effect</small></span></li>
     <li><b>07</b><span>Reports<small>Continuity, gag sheets, runtime</small></span></li>
     <li><b>08</b><span>Cards &amp; reshuffling<small>Drag scenes around</small></span></li>
-    <li><b>09</b><span>Novels<small>The book of the film</small></span></li>
+    <li><b>09</b><span>Novels<small>Word in, e-book out</small></span></li>
     <li><b>10</b><span>Getting it out<small>PDF, Final Draft, Fountain</small></span></li>
     <li><b>11</b><span>Your files<small>Where everything lives</small></span></li>
     <li><b>12</b><span>Zen mode<small>Focus timer for wandering brains</small></span></li>
@@ -398,15 +399,44 @@
       <p><b>+ Add → Novel / prose.</b> It's a clean page with no screenplay rules.</p>
       <ul>
         <li>Start a line with <code># </code> to make a <b>chapter</b>. Chapters appear in the sidebar, and you click one to jump to it.</li>
-        <li>Wrap words in <code>*stars*</code> for <i>italics</i>.</li>
-        <li>The status bar shows words, manuscript pages and reading time.</li>
+        <li>A <code>## </code> line straight after a chapter is its <b>subtitle</b> (<i>Chapter One · The Wobbly Table</i>).</li>
+        <li>A line of <code>* * *</code> is a <b>scene break</b>.</li>
+        <li>Wrap words in <code>*stars*</code> for <i>italics</i> and <code>**double stars**</code> for <b>bold</b>.</li>
+        <li>The <b>Novel</b> menu inserts chapters (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) and scene breaks (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd>).</li>
       </ul>
     </div>
     <div>
-      <p><b>Export PDF</b> gives you a manuscript with a title page. <b>Export Markdown</b> gives you a file that opens in almost anything, including Word, Google Docs, Scrivener and Obsidian.</p>
-      <p>The <b>Reports</b> tab shows <b>Manuscript Stats</b>: words per chapter.</p>
+      <p>The status bar shows words, manuscript pages and reading time. The <b>Reports</b> tab shows <b>Manuscript Stats</b>: words per chapter.</p>
     </div>
   </div>
+
+  <h3>Already wrote it in Word or LibreOffice?</h3>
+  <figure><img src="img/manuscript.jpg" alt="An imported novella"><figcaption>A Word novella after import: 14 chapters with subtitles, and the title page filled in.</figcaption></figure>
+  <div class="row">
+    <div>
+      <p><b>File → Import Manuscript</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) reads <b>.docx</b>, <b>.odt</b>, <b>.rtf</b>, <b>.txt</b> and <b>.md</b>. Old Word <b>.doc</b> files work too if LibreOffice is installed (it's free). You can also pick the file straight from <b>File → Open</b>.</p>
+      <ul>
+        <li>Chapters are found from Word's Heading styles, or from lines like <i>CHAPTER ONE</i>, <i>Prologue</i> or a centred <i>7</i>. The line under a chapter heading becomes its subtitle.</li>
+        <li>Italics and bold come with you. Lines of <code>***</code>, <code>#</code> or Word's horizontal line become scene breaks.</li>
+        <li>The pages before chapter one fill in the <b>Title Page</b> tab: title, subtitle, author, draft, credits.</li>
+        <li>Footnotes, pictures and comments are skipped. The import message tells you if any were there. Tracked changes come in as if you'd accepted them all.</li>
+      </ul>
+      <p>Your original file is never touched.</p>
+    </div>
+    <div>
+      <figure><img src="img/bookformat.jpg" alt="Book Format dialog"><figcaption>Novel → Book Format.</figcaption></figure>
+    </div>
+  </div>
+
+  <h3>Make it a book</h3>
+  <p><b>Novel → Book Format</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) sets the trim size (pocket 4.25 × 7, digest, trade, A5, B-format or a plain A4/Letter manuscript), the font, size and line spacing, the indents, justification, the scene-break mark, running heads, a drop cap, and the EPUB cover. It's saved with the novel.</p>
+  <table>
+    <tr><th>You want</th><th>Do this</th></tr>
+    <tr><td>An e-book for Kindle, Kobo, Apple Books, Google Play</td><td><b>File → Export EPUB</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>). It has a contents list, a title page, a credits page and your cover. It passes EPUBCheck, the official validator.</td></tr>
+    <tr><td>A print-ready book PDF at your trim size</td><td><b>File → Export PDF</b> with a novel open.</td></tr>
+    <tr><td>Back into Word or LibreOffice for an editor</td><td><b>File → Export Word / LibreOffice (.docx)</b>. Chapters come out as real Heading styles, so it re-imports cleanly.</td></tr>
+  </table>
+  <p><b>Smart typography</b> (in Book Format, on by default) curls the quotes and fixes dashes and ellipses in what you export, and leaves your text alone. <b>Novel → Tidy Typography</b> does the same thing to the text itself, and <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it.</p>
 </section>
 
 <!-- ================================================================ 10 EXPORT -->
@@ -421,7 +451,8 @@
     <tr><td>A script to send people</td><td><b>File → Export PDF</b> (<kbd>Ctrl</kbd>+<kbd>P</kbd>). Choose A4 or US Letter under <b>File → PDF Page Size</b>.</td></tr>
     <tr><td>To open it in Final Draft</td><td><b>File → Export Final Draft (.fdx)</b></td></tr>
     <tr><td>To open it in Highland, Beat, WriterSolo…</td><td><b>File → Export Fountain</b></td></tr>
-    <tr><td>Novel to Word or Google Docs</td><td><b>File → Export Markdown</b></td></tr>
+    <tr><td>Novel as an e-book</td><td><b>File → Export EPUB</b> (see chapter 09)</td></tr>
+    <tr><td>Novel to Word, LibreOffice or Google Docs</td><td><b>File → Export Word / LibreOffice (.docx)</b>, or <b>Export Markdown</b></td></tr>
     <tr><td>A report to the crew</td><td><b>Reports</b> tab → <b>Export PDF…</b></td></tr>
   </table>
   <div class="warn">Beta honesty: PDF page breaks are close to industry standard but not identical. They don't add (MORE)/(CONT'D) when dialogue splits across pages yet. Fine for drafts; check the PDF before it goes to a producer.</div>
@@ -435,7 +466,7 @@
       <p>When you first <b>Save</b>, GORE DRAFT makes a folder named after your project. Inside, everything is a <b>normal text file</b>.</p>
       <ul>
         <li><b>Scripts</b> are <code>.fountain</code> files, the open screenplay format. They open in Notepad.</li>
-        <li><b>Novels</b> are <code>.md</code> (Markdown) files.</li>
+        <li><b>Novels</b> are <code>.md</code> (Markdown) files. Their title page and Book Format settings live in the <code>.goredraft</code> file.</li>
         <li><b>Breakdowns</b> live inside the script as notes like <code>[[BD Blood &amp; Gore: …]]</code>. Other apps ignore them, so nothing breaks.</li>
         <li><b>Backups</b> are written every 3 minutes while you have unsaved changes.</li>
       </ul>
@@ -556,6 +587,12 @@
         <tr><td>Click a scene</td><td>Jump to it</td></tr>
         <tr><td>Drag a scene / card</td><td>Reorder</td></tr>
       </table>
+      <table>
+        <tr><th colspan="2">Novels</th></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>New chapter</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>8</kbd></td><td>Scene break</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd></td><td>Book Format</td></tr>
+      </table>
     </div>
     <div>
       <table>
@@ -566,6 +603,8 @@
         <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save as</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Add script or novel</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Export PDF</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd></td><td>Import Word / LibreOffice</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Export EPUB</td></tr>
       </table>
       <table>
         <tr><th colspan="2">Breakdown</th></tr>

@@ -20,6 +20,7 @@ Press **F1** inside the app to open *Read This Fucking Manual*. It's short and f
 2. Write a scene. Tab and Enter move between elements, and Help → Keyboard Flow has the map.
 3. Tag some effects in the Breakdown panel, then look at **Reports → SFX Makeup Continuity** and **Gag Sheet**.
 4. **Export PDF** and check it looks like a script.
+5. **New in 0.3.0:** **File → Import Manuscript** with a novel or novella from Word, LibreOffice or RTF. Check that the chapters and title page came through, set **Novel → Book Format**, then **File → Export EPUB** and open it in your e-reader app. Tell us about any book whose chapters it misses.
 
 ## When something breaks
 
